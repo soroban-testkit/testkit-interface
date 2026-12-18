@@ -45,6 +45,57 @@ export interface SavedPreset {
 }
 
 export const INSTALL_PROGRESS_STORAGE_KEY = "testkit.installation-progress";
+export const LOCAL_PRESETS_STORAGE_KEY = "testkit.local-presets";
+
+export function loadLocalPresets(raw: string | null): SavedPreset[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is SavedPreset =>
+        Boolean(item && typeof item === "object" && typeof (item as SavedPreset).name === "string" && (item as SavedPreset).options && typeof (item as SavedPreset).options === "object"),
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveNamedPreset(
+  presets: readonly SavedPreset[],
+  name: string,
+  options: Partial<CommandOptions>,
+): SavedPreset[] {
+  const trimmed = name.trim();
+  if (!trimmed) return [...presets];
+  const entry: SavedPreset = {
+    name: trimmed,
+    options: { ...options },
+    savedAt: new Date().toISOString(),
+  };
+  const idx = presets.findIndex((p) => p.name === trimmed);
+  if (idx >= 0) {
+    return presets.map((p, i) => (i === idx ? entry : p));
+  }
+  return [...presets, entry];
+}
+
+export function duplicatePreset(presets: readonly SavedPreset[], source: SavedPreset): SavedPreset[] {
+  const names = new Set(presets.map((p) => p.name));
+  let candidate = `${source.name} (copy)`;
+  let index = 2;
+  while (names.has(candidate)) {
+    candidate = `${source.name} (copy ${index++})`;
+  }
+  return [
+    ...presets,
+    {
+      name: candidate,
+      options: { ...source.options },
+      savedAt: new Date().toISOString(),
+    },
+  ];
+}
 
 export function installationStepId(title: string): string {
   return `install-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "")}`;
@@ -72,6 +123,44 @@ export interface PresetBundle {
 
 export function restorePreset(preset: SavedPreset): Partial<CommandOptions> {
   return { ...preset.options };
+}
+
+export interface PresetOverrideField {
+  key: keyof CommandOptions;
+  from: string;
+  to: string;
+}
+
+export function diffPresetOverrides(
+  current: Partial<CommandOptions>,
+  preset: SavedPreset,
+): PresetOverrideField[] {
+  const keys: (keyof CommandOptions)[] = ["command", "path", "format", "open", "fn", "ramp", "strict"];
+  const diffs: PresetOverrideField[] = [];
+  for (const key of keys) {
+    const nextVal = preset.options[key];
+    if (nextVal !== undefined && nextVal !== current[key]) {
+      diffs.push({
+        key,
+        from: String(current[key] ?? ""),
+        to: String(nextVal),
+      });
+    }
+  }
+  return diffs;
+}
+
+export function filterPresetsByQuery(
+  presets: readonly SavedPreset[],
+  query: string,
+): SavedPreset[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [...presets];
+  return presets.filter((preset) => {
+    const nameMatch = preset.name.toLowerCase().includes(q);
+    const pathMatch = (preset.options.path ?? "").toLowerCase().includes(q);
+    return nameMatch || pathMatch;
+  });
 }
 
 export function exportPresetBundle(presets: SavedPreset[]): string {

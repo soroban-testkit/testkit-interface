@@ -22,9 +22,15 @@ import {
   filterCompatibilityRows,
   type HostPlatform,
   configPresets,
+  diffPresetOverrides,
+  duplicatePreset,
   exportPresetBundle,
+  filterPresetsByQuery,
   importPresetBundle,
+  LOCAL_PRESETS_STORAGE_KEY,
+  loadLocalPresets,
   restorePreset,
+  saveNamedPreset,
   type SavedPreset,
   existingRustInstallationSteps,
   installationStepId,
@@ -1025,7 +1031,20 @@ export default function App() {
   });
   // Issue #143: Command history for restore functionality
   const [commandHistory, setCommandHistory] = useState<CommandOptions[]>([]);
-  const [savedPresets, setSavedPresets] = useState<SavedPreset[]>(() => configPresets.map((preset) => ({ ...preset, savedAt: new Date().toISOString() })));
+  const [savedPresets, setSavedPresets] = useState<SavedPreset[]>(() => {
+    const defaults: SavedPreset[] = configPresets.map((preset) => ({ ...preset, savedAt: new Date().toISOString() }));
+    try {
+      const local = loadLocalPresets(window.localStorage.getItem(LOCAL_PRESETS_STORAGE_KEY));
+      const byName = new Map(defaults.map((p) => [p.name, p]));
+      for (const item of local) byName.set(item.name, item);
+      return Array.from(byName.values());
+    } catch {
+      return defaults;
+    }
+  });
+  const [newPresetName, setNewPresetName] = useState("");
+  const [previewPreset, setPreviewPreset] = useState<SavedPreset | null>(null);
+  const [presetSearchQuery, setPresetSearchQuery] = useState("");
   const [selectedPresetNames, setSelectedPresetNames] = useState<string[]>([]);
   const [moduleFilter, setModuleFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<ModuleCategory | null>(null);
@@ -1232,6 +1251,40 @@ export default function App() {
     setOpenFlagExplanation(null);
     resetForCommandChange();
     setAnnouncement(`Active command: ${next}`);
+  };
+
+  const saveCurrentAsPreset = () => {
+    const trimmed = newPresetName.trim();
+    if (!trimmed) return;
+    setSavedPresets((current) => {
+      const next = saveNamedPreset(current, trimmed, { command, path, format, open, fn, ramp, strict });
+      try {
+        const builtInNames = new Set(configPresets.map((p) => p.name));
+        window.localStorage.setItem(
+          LOCAL_PRESETS_STORAGE_KEY,
+          JSON.stringify(next.filter((p) => !builtInNames.has(p.name))),
+        );
+      } catch { /* storage is optional */ }
+      return next;
+    });
+    setNewPresetName("");
+    announce(`Preset ${trimmed} saved`);
+  };
+
+  const handleDuplicatePreset = (preset: SavedPreset) => {
+    setSavedPresets((current) => {
+      const next = duplicatePreset(current, preset);
+      const created = next[next.length - 1];
+      try {
+        const builtInNames = new Set(configPresets.map((p) => p.name));
+        window.localStorage.setItem(
+          LOCAL_PRESETS_STORAGE_KEY,
+          JSON.stringify(next.filter((p) => !builtInNames.has(p.name))),
+        );
+      } catch { /* storage is optional */ }
+      if (created) announce(`Duplicated preset as ${created.name}`);
+      return next;
+    });
   };
 
   const applyPreset = (preset: SavedPreset) => {
@@ -2531,28 +2584,82 @@ export default function App() {
           <section className="preset-panel" aria-labelledby="preset-heading">
             <div className="preset-panel-header">
               <div><h3 id="preset-heading">Project presets</h3><p>Restore a saved configuration or reorder your workflow presets.</p></div>
-              <button type="button" className="button secondary" onClick={exportSelectedPresets}>Export selected</button>
+              <div className="preset-save-controls">
+                <input
+                  type="search"
+                  aria-label="Search presets"
+                  placeholder="Search presets or paths"
+                  value={presetSearchQuery}
+                  onChange={(e) => setPresetSearchQuery(e.target.value)}
+                />
+                <input
+                  type="text"
+                  aria-label="New preset name"
+                  placeholder="Preset name"
+                  value={newPresetName}
+                  onChange={(e) => setNewPresetName(e.target.value)}
+                />
+                <button type="button" className="button secondary" disabled={!newPresetName.trim()} onClick={saveCurrentAsPreset}>
+                  Save preset
+                </button>
+                <button type="button" className="button secondary" onClick={exportSelectedPresets}>Export selected</button>
+              </div>
             </div>
             <ol className="preset-list">
-              {savedPresets.map((preset, index) => {
-                const differs = preset.options.command !== command;
-                const selected = selectedPresetNames.includes(preset.name);
-                const preferred = preset.preferredWorkflow === command;
-                return <li key={preset.name} className={`preset-item${differs ? " preset-differs" : ""}`}>
-                  <label>
-                    <input type="checkbox" checked={selected} onChange={() => setSelectedPresetNames((names) => selected ? names.filter((name) => name !== preset.name) : [...names, preset.name])} />
-                    <span>{preset.name}</span>
-                    {differs && <span className="preset-badge">different workflow</span>}
-                  </label>
-                  <button type="button" className="button secondary" onClick={() => applyPreset(preset)}>Restore</button>
-                  <button type="button" className="button secondary" aria-pressed={preferred} onClick={() => setPreferredPreset(preset)}>
-                    {preferred ? "Preferred" : "Prefer for this workflow"}
-                  </button>
-                  <button type="button" className="icon-button" aria-label={`Move ${preset.name} up`} disabled={index === 0} onClick={() => movePreset(index, -1)}>↑</button>
-                  <button type="button" className="icon-button" aria-label={`Move ${preset.name} down`} disabled={index === savedPresets.length - 1} onClick={() => movePreset(index, 1)}>↓</button>
-                </li>;
-              })}
+              {(() => {
+                const visiblePresets = filterPresetsByQuery(savedPresets, presetSearchQuery);
+                if (visiblePresets.length === 0) {
+                  return <li className="preset-empty">No presets match that search.</li>;
+                }
+                return visiblePresets.map((preset, index) => {
+                  const differs = preset.options.command !== command;
+                  const selected = selectedPresetNames.includes(preset.name);
+                  const preferred = preset.preferredWorkflow === command;
+                  return <li key={preset.name} className={`preset-item${differs ? " preset-differs" : ""}`}>
+                    <label>
+                      <input type="checkbox" checked={selected} onChange={() => setSelectedPresetNames((names) => selected ? names.filter((name) => name !== preset.name) : [...names, preset.name])} />
+                      <span>{preset.name}</span>
+                      {differs && <span className="preset-badge">different workflow</span>}
+                    </label>
+                    <button type="button" className="button secondary" onClick={() => setPreviewPreset(preset)}>Preview</button>
+                    <button type="button" className="button secondary" onClick={() => applyPreset(preset)}>Restore</button>
+                    <button type="button" className="button secondary" onClick={() => handleDuplicatePreset(preset)}>Duplicate</button>
+                    <button type="button" className="button secondary" aria-pressed={preferred} onClick={() => setPreferredPreset(preset)}>
+                      {preferred ? "Preferred" : "Prefer for this workflow"}
+                    </button>
+                    <button type="button" className="icon-button" aria-label={`Move ${preset.name} up`} disabled={index === 0} onClick={() => movePreset(index, -1)}>↑</button>
+                    <button type="button" className="icon-button" aria-label={`Move ${preset.name} down`} disabled={index === visiblePresets.length - 1} onClick={() => movePreset(index, 1)}>↓</button>
+                  </li>;
+                });
+              })()}
             </ol>
+            {previewPreset && (() => {
+              const diffs = diffPresetOverrides({ command, path, format, open, fn, ramp, strict }, previewPreset);
+              return (
+                <div className="preset-preview" role="region" aria-label={`Preview overrides for ${previewPreset.name}`}>
+                  <h4>Overrides for {previewPreset.name}</h4>
+                  {diffs.length === 0 ? (
+                    <p>No fields would change.</p>
+                  ) : (
+                    <ul>
+                      {diffs.map((d) => (
+                        <li key={d.key}>
+                          <strong>{d.key}</strong>: {d.from || "(unset)"} → {d.to}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="preset-preview-actions">
+                    <button type="button" className="button primary" onClick={() => { applyPreset(previewPreset); setPreviewPreset(null); }}>
+                      Apply preset
+                    </button>
+                    <button type="button" className="button secondary" onClick={() => setPreviewPreset(null)}>
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
             <label className="preset-import">Import bundle
               <input type="file" accept="application/json,.json" onChange={async (event) => {
                 const file = event.target.files?.[0];
