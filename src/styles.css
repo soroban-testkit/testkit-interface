@@ -2213,4 +2213,14 @@ main pre[tabindex="0"]:focus-visible {
   margin-bottom: var(--space-md);
   font-family: var(--font-mono);
 }
+
+.output--focused {
+  position: fixed;
+  inset: 1.5rem;
+  z-index: 60;
+  max-width: 960px;
+  margin: auto;
+  overflow: auto;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+}
  main
