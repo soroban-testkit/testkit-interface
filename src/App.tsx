@@ -1044,6 +1044,7 @@ export default function App() {
   const focusViewTriggerRef = useRef<HTMLButtonElement>(null);
   const [focusedCommandView, setFocusedCommandView] = useState(false);
   const [highContrastPalette, setHighContrastPalette] = useState(false);
+  const [proportionalGuideFont, setProportionalGuideFont] = useState(false);
 
   useEffect(() => {
     if (!focusedCommandView) return;
@@ -1903,7 +1904,7 @@ export default function App() {
         : ".";
 
   return (
-    <main data-theme={theme}>
+    <main data-theme={theme} data-guide-font={proportionalGuideFont ? "proportional" : "default"}>
       <a className="skip-link" href="#top">
         Skip to main content
       </a>
@@ -2963,6 +2964,14 @@ export default function App() {
                 onClick={() => setHighContrastPalette((prev) => !prev)}
               >
                 High-contrast palette
+              </button>
+              <button
+                type="button"
+                className="button-guide-font"
+                aria-pressed={proportionalGuideFont}
+                onClick={() => setProportionalGuideFont((prev) => !prev)}
+              >
+                Readable guide font
               </button>
             </div>
           </div>
