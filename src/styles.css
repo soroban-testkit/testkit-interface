@@ -1770,12 +1770,23 @@ footer {
   .install,
   .modules,
   .docs,
-  .commands,
+  .command-tabs,
+  .command-actions,
+  .preset-panel,
   .guide-card,
   .command-reference,
   footer,
-  .back-to-top {
+  .back-to-top,
+  button {
     display: none !important;
+  }
+
+  .commands,
+  .builder {
+    display: block !important;
+    background: white !important;
+    color: black !important;
+    border-color: #999 !important;
   }
   
   .quick-reference-card {
@@ -2213,4 +2224,32 @@ main pre[tabindex="0"]:focus-visible {
   margin-bottom: var(--space-md);
   font-family: var(--font-mono);
 }
- main
+
+.builder.compact-workbench {
+  gap: 8px;
+  padding: 14px;
+}
+
+.builder.compact-workbench label {
+  gap: 4px;
+}
+
+.commands {
+  grid-template-columns: minmax(280px, var(--workbench-split, 52%)) minmax(280px, 1fr);
+}
+
+.pane-resize-handle {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 10px;
+  border: 1px solid var(--border-input);
+  border-radius: 8px;
+  font-size: 0.8rem;
+  cursor: ew-resize;
+}
+
+@media (max-width: 768px) {
+  .commands {
+    grid-template-columns: 1fr;
+  }
+}

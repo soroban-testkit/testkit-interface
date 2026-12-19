@@ -981,6 +981,9 @@ function useCopyFeedback() {
 export default function App() {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [command, setCommand] = useState<CommandName>("coverage");
+  const [compactDensity, setCompactDensity] = useState(false);
+  const [paneSplitPct, setPaneSplitPct] = useState(52);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [path, setPath] = useState(".");
   const [format, setFormat] = useState<"html" | "lcov" | "text">("html");
   const [open, setOpen] = useState(true);
@@ -2477,7 +2480,12 @@ export default function App() {
         </div>
       </section>
 
-      <section className="commands" id="commands" tabIndex={-1}>
+      <section
+        className="commands"
+        id="commands"
+        tabIndex={-1}
+        style={{ "--workbench-split": `${paneSplitPct}%` } as Record<string, string>}
+      >
         <div className="command-copy">
           <p className="eyebrow">CLI workbench</p>
           {/* #101 — heading receives focus after workflow tab switch */}
@@ -2527,7 +2535,94 @@ export default function App() {
             >
               Restore previous ({commandHistory.length})
             </button>
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => {
+                if (typeof window !== "undefined") window.print();
+              }}
+              aria-label="Print active command"
+            >
+              Print command
+            </button>
+            <button
+              type="button"
+              className="button secondary"
+              aria-pressed={compactDensity}
+              onClick={() => setCompactDensity((prev) => !prev)}
+            >
+              {compactDensity ? "Standard density" : "Compact density"}
+            </button>
+            <div
+              role="separator"
+              tabIndex={0}
+              aria-orientation="vertical"
+              aria-label="Resize settings and output panes"
+              aria-valuemin={35}
+              aria-valuemax={70}
+              aria-valuenow={paneSplitPct}
+              className="pane-resize-handle"
+              onKeyDown={(event) => {
+                if (event.key === "ArrowLeft") {
+                  event.preventDefault();
+                  setPaneSplitPct((prev) => Math.max(35, prev - 5));
+                } else if (event.key === "ArrowRight") {
+                  event.preventDefault();
+                  setPaneSplitPct((prev) => Math.min(70, prev + 5));
+                }
+              }}
+            >
+              Pane split: {paneSplitPct}%
+            </div>
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => setShortcutsOpen(true)}
+              aria-haspopup="dialog"
+              aria-expanded={shortcutsOpen}
+            >
+              Shortcuts
+            </button>
           </div>
+          {shortcutsOpen && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="shortcut-dialog-title"
+              className="shortcut-dialog"
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  setShortcutsOpen(false);
+                }
+              }}
+            >
+              <h3 id="shortcut-dialog-title">Workbench Keyboard Shortcuts</h3>
+              <ul>
+                <li>
+                  <kbd>
+                    {typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform)
+                      ? "Cmd"
+                      : "Ctrl"}
+                    +C
+                  </kbd>{" "}
+                  Copy generated command
+                </li>
+                <li>
+                  <kbd>ArrowLeft / ArrowRight</kbd> Switch workflow tab or resize panes
+                </li>
+                <li>
+                  <kbd>Esc</kbd> Close dialogs
+                </li>
+              </ul>
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => setShortcutsOpen(false)}
+              >
+                Close shortcuts
+              </button>
+            </div>
+          )}
           <section className="preset-panel" aria-labelledby="preset-heading">
             <div className="preset-panel-header">
               <div><h3 id="preset-heading">Project presets</h3><p>Restore a saved configuration or reorder your workflow presets.</p></div>
@@ -2610,7 +2705,7 @@ export default function App() {
           </button>
         </div>
         <div
-          className="builder"
+          className={`builder${compactDensity ? " compact-workbench" : ""}`}
           role="tabpanel"
           id="command-workbench-panel"
           aria-labelledby={`command-tab-${command}`}
