@@ -3223,10 +3223,6 @@ describe("Money module troubleshooting FAQ (#57)", () => {
   });
 });
 
- fix/command-shell-mobile-tabs-copy-12-15
-describe("Issues #13–#15: accessible controls and copy announcements", () => {
-  const originalClipboard = navigator.clipboard;
-
 describe("Accessible report format markup (#324)", () => {
   it("exposes an exclusive, labelled radio group and announces changed output", () => {
     render(<App />);
@@ -3342,7 +3338,6 @@ describe("Command history restore with an active module filter (#358)", () => {
     vi.restoreAllMocks();
   });
 
- fix/command-shell-mobile-tabs-copy-12-15
   it("lets keyboard users select command tabs with arrows, Home and End", () => {
     render(<App />);
     const tabs = screen.getByRole("tablist", { name: "Command workflow selector" });
@@ -3495,13 +3490,12 @@ describe("Clipboard feedback and usability regressions (#16-#19)", () => {
       value: { writeText },
       configurable: true,
     });
- fix/command-shell-mobile-tabs-copy-12-15
     render(<App />);
     const status = screen.getByTestId("copy-status");
     expect(status).toHaveAttribute("aria-atomic", "true");
     expect(status).toHaveAttribute("aria-live", "polite");
 
-    fireEvent.click(screen.getByRole("button", { name: "Copy", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: /^Copy$/ }));
     await waitFor(() => expect(status).toHaveTextContent("Command copied to clipboard"));
     expect(status).toHaveAttribute("role", "status");
     expect(status).toHaveAttribute("aria-label", "Command copy status");
@@ -3549,9 +3543,8 @@ describe("Clipboard feedback and usability regressions (#16-#19)", () => {
       value: { writeText },
       configurable: true,
     });
- fix/command-shell-mobile-tabs-copy-12-15
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Copy", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: /^Copy$/ }));
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent("Could not copy to clipboard"),
     );
@@ -3591,4 +3584,277 @@ describe("Clipboard feedback and usability regressions (#16-#19)", () => {
       "soroban-testkit audit . --strict",
     );
   });
+});
+
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function createMockJsonFile(name: string, textPromise: Promise<string>): File {
+  const file = new File(["{}"], name, { type: "application/json" });
+  Object.defineProperty(file, "text", {
+    value: () => textPromise,
+    configurable: true,
+  });
+  return file;
+}
+
+describe("Async race-condition guards (#493, #494, #495, #496)", () => {
+  const originalClipboard = navigator.clipboard;
+
+  afterEach(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: originalClipboard,
+      configurable: true,
+    });
+    vi.restoreAllMocks();
+  });
+
+  it("protects edited drafts from delayed file reads until explicitly confirmed (#493)", async () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Import bundle" }));
+    const dialog = screen.getByRole("dialog", { name: "Import configuration bundle" });
+    const fileInput = within(dialog).getByLabelText("Configuration file");
+
+    const deferredRead = createDeferred<string>();
+    const file = createMockJsonFile("team-config.json", deferredRead.promise);
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    const pathInput = screen.getByRole("textbox", { name: /project or contract path/i });
+    fireEvent.change(pathInput, { target: { value: "./edited-draft" } });
+
+    await act(async () => {
+      deferredRead.resolve(
+        JSON.stringify({
+          version: 1,
+          presets: [
+            {
+              name: "from-file",
+              description: "Imported preset",
+              options: { command: "audit", path: "./from-file", format: "html", open: false, strict: true },
+            },
+          ],
+        }),
+      );
+      await deferredRead.promise;
+    });
+
+    expect(pathInput).toHaveValue("./edited-draft");
+    expect(screen.getByTestId("import-overwrite-prompt")).toBeInTheDocument();
+    expect(screen.getByTestId("preset-import-status")).toHaveTextContent(
+      "Draft edited while reading team-config.json; confirm before overwriting",
+    );
+    expect(screen.getByTestId("copy-status")).toHaveTextContent(
+      "Draft edited while reading team-config.json; confirm before overwriting",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Keep current draft" }));
+    expect(pathInput).toHaveValue("./edited-draft");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByTestId("preset-import-status")).toHaveTextContent(
+      "Kept edited draft; presets from team-config.json saved without overwriting",
+    );
+    expect(screen.getByTestId("copy-status")).toHaveTextContent(
+      "Kept edited draft; presets from team-config.json saved without overwriting",
+    );
+  });
+
+  it("overwrites edited draft only after explicit confirmation (#493)", async () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Import bundle" }));
+    const fileInput = within(screen.getByRole("dialog")).getByLabelText("Configuration file");
+
+    const deferredRead = createDeferred<string>();
+    const file = createMockJsonFile("overwrite-config.json", deferredRead.promise);
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    const pathInput = screen.getByRole("textbox", { name: /project or contract path/i });
+    fireEvent.change(pathInput, { target: { value: "./edited-draft" } });
+
+    await act(async () => {
+      deferredRead.resolve(
+        JSON.stringify({
+          version: 1,
+          presets: [
+            {
+              name: "overwrite-preset",
+              description: "Overwrite preset",
+              options: { command: "coverage", path: "./confirmed-path", format: "lcov", open: false },
+            },
+          ],
+        }),
+      );
+      await deferredRead.promise;
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Overwrite draft" }));
+    expect(pathInput).toHaveValue("./confirmed-path");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByTestId("preset-import-status")).toHaveTextContent(
+      "Imported configuration from overwrite-config.json applied",
+    );
+    expect(screen.getByTestId("copy-status")).toHaveTextContent(
+      "Imported configuration from overwrite-config.json applied",
+    );
+  });
+
+  it("ignores superseded configuration file reads completed out of order (#494)", async () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Import bundle" }));
+    const fileInput = within(screen.getByRole("dialog")).getByLabelText("Configuration file");
+
+    const deferredA = createDeferred<string>();
+    const deferredB = createDeferred<string>();
+    const fileA = createMockJsonFile("file-a.json", deferredA.promise);
+    const fileB = createMockJsonFile("file-b.json", deferredB.promise);
+
+    fireEvent.change(fileInput, { target: { files: [fileA] } });
+    fireEvent.change(fileInput, { target: { files: [fileB] } });
+
+    await act(async () => {
+      deferredB.resolve(
+        JSON.stringify({
+          version: 1,
+          presets: [
+            {
+              name: "bundle-b",
+              description: "Bundle B",
+              options: { command: "coverage", path: "./from-b", format: "html", open: true },
+            },
+          ],
+        }),
+      );
+      await deferredB.promise;
+    });
+
+    const pathInput = screen.getByRole("textbox", { name: /project or contract path/i });
+    expect(pathInput).toHaveValue("./from-b");
+    expect(screen.getByText("bundle-b")).toBeInTheDocument();
+    expect(screen.getByTestId("preset-import-status")).toHaveTextContent(
+      "1 presets imported from file-b.json",
+    );
+    expect(screen.getByTestId("copy-status")).toHaveTextContent(
+      "1 presets imported from file-b.json",
+    );
+
+    await act(async () => {
+      deferredA.resolve(
+        JSON.stringify({
+          version: 1,
+          presets: [
+            {
+              name: "bundle-a",
+              description: "Bundle A",
+              options: { command: "coverage", path: "./from-a", format: "text", open: false },
+            },
+          ],
+        }),
+      );
+      await deferredA.promise;
+    });
+
+    expect(pathInput).toHaveValue("./from-b");
+    expect(screen.queryByText("bundle-a")).not.toBeInTheDocument();
+    expect(screen.getByTestId("preset-import-status")).toHaveTextContent(
+      "1 presets imported from file-b.json",
+    );
+    expect(screen.getByTestId("copy-status")).toHaveTextContent(
+      "1 presets imported from file-b.json",
+    );
+  });
+
+  it("clears pending import errors after cancellation and does not reopen dialog on late failure (#495)", async () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Import bundle" }));
+    const dialog = screen.getByRole("dialog", { name: "Import configuration bundle" });
+    const fileInput = within(dialog).getByLabelText("Configuration file");
+
+    const deferredRead = createDeferred<string>();
+    const brokenFile = createMockJsonFile("broken.json", deferredRead.promise);
+    fireEvent.change(fileInput, { target: { files: [brokenFile] } });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByTestId("preset-import-status")).toHaveTextContent("Import cancelled");
+    expect(screen.getByTestId("copy-status")).toHaveTextContent("Import cancelled");
+
+    await act(async () => {
+      deferredRead.reject(new Error("read failed"));
+      await deferredRead.promise.catch(() => {});
+    });
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("import-dialog-error")).not.toBeInTheDocument();
+    expect(screen.getByTestId("preset-import-status")).toHaveTextContent("Import cancelled");
+    expect(screen.getByTestId("copy-status")).toHaveTextContent("Import cancelled");
+  }, 15_000);
+
+  it("prevents delayed validation/copy from copying a newer draft (#496)", async () => {
+    const deferredCopy = createDeferred<void>();
+    const writeText = vi.fn().mockReturnValue(deferredCopy.promise);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    render(<App />);
+
+    const pathInput = screen.getByRole("textbox", { name: /project or contract path/i });
+    fireEvent.change(pathInput, { target: { value: "./contracts/validated" } });
+
+    fireEvent.click(screen.getByRole("button", { name: /^Copy$/ }));
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText).toHaveBeenCalledWith(
+      "soroban-testkit coverage ./contracts/validated --format html --open",
+    );
+
+    fireEvent.change(pathInput, { target: { value: "./contracts/newer-draft" } });
+
+    await act(async () => {
+      deferredCopy.resolve();
+      await deferredCopy.promise;
+    });
+
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: /^Copy$/ })).toHaveTextContent("Copy");
+    expect(screen.getByTestId("copy-notice")).toHaveTextContent(
+      "Draft changed during copy; only the validated command was copied",
+    );
+    expect(screen.getByTestId("copy-status")).toHaveTextContent(
+      "Draft changed during copy; only the validated command was copied",
+    );
+  }, 15_000);
+
+  it("shows an error in the import dialog when an active read fails without cancellation (#495)", async () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Import bundle" }));
+    const dialog = screen.getByRole("dialog", { name: "Import configuration bundle" });
+    const fileInput = within(dialog).getByLabelText("Configuration file");
+
+    const deferredRead = createDeferred<string>();
+    const brokenFile = createMockJsonFile("invalid.json", deferredRead.promise);
+    fireEvent.change(fileInput, { target: { files: [brokenFile] } });
+
+    await act(async () => {
+      deferredRead.reject(new Error("read failed"));
+      await deferredRead.promise.catch(() => {});
+    });
+
+    expect(screen.getByRole("dialog", { name: "Import configuration bundle" })).toBeInTheDocument();
+    expect(screen.getByTestId("import-dialog-error")).toHaveTextContent("Could not import invalid.json");
+    expect(screen.getByTestId("preset-import-status")).toHaveTextContent("Could not import invalid.json");
+    expect(screen.getByTestId("copy-status")).toHaveTextContent("Could not import invalid.json");
+  }, 15_000);
+});
 });

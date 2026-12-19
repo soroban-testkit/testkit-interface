@@ -752,7 +752,6 @@ describe("formatCommandAsScript", () => {
   });
 });
 
- fix/command-shell-mobile-tabs-copy-12-15
 // Regression coverage for issue #12: each path stays a single literal argument.
 describe("shell command argument escaping (#12)", () => {
   const hostilePaths = [
@@ -815,6 +814,8 @@ describe("shell command argument escaping (#12)", () => {
       ], { encoding: "utf8" });
       expect(result).toBe(path);
     }
+  });
+});
 
 // Issue #30: paths that begin with a command-line option prefix
 describe("paths beginning with an option prefix", () => {
@@ -847,6 +848,5 @@ describe("paths beginning with an option prefix", () => {
       .toBe("soroban-testkit coverage ./my-contract --format html");
     expect(buildCommand({ ...base, command: "audit", path: "/abs/-src" }))
       .toBe("soroban-testkit audit /abs/-src");
- main
   });
 });

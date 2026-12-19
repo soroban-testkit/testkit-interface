@@ -415,6 +415,5 @@ test.describe("comparison heading alignment (#574)", () => {
     if (report.regionScrollWidth > report.regionClientWidth) {
       expect(["auto", "scroll"], `output region must scroll its own overflow ${at}`).toContain(report.regionOverflowX);
     }
- main
   });
 });
