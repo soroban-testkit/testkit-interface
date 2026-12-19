@@ -1043,6 +1043,7 @@ export default function App() {
   const copyButtonRef = useRef<HTMLButtonElement>(null);
   const focusViewTriggerRef = useRef<HTMLButtonElement>(null);
   const [focusedCommandView, setFocusedCommandView] = useState(false);
+  const [highContrastPalette, setHighContrastPalette] = useState(false);
 
   useEffect(() => {
     if (!focusedCommandView) return;
@@ -2906,7 +2907,7 @@ export default function App() {
 
           <div
             ref={commandOutputPanelRef}
-            className={`output${focusedCommandView ? " output--focused" : ""}`}
+            className={`output${focusedCommandView ? " output--focused" : ""}${highContrastPalette ? " output--high-contrast" : ""}`}
             role="region"
             aria-label="Generated command output"
             aria-describedby="command-output-desc"
@@ -2954,6 +2955,14 @@ export default function App() {
                 onClick={() => setFocusedCommandView((prev) => !prev)}
               >
                 {focusedCommandView ? "Exit focus view" : "Focus view"}
+              </button>
+              <button
+                type="button"
+                className="button-high-contrast"
+                aria-pressed={highContrastPalette}
+                onClick={() => setHighContrastPalette((prev) => !prev)}
+              >
+                High-contrast palette
               </button>
             </div>
           </div>
