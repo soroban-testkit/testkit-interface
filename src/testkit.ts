@@ -646,12 +646,17 @@ export function validateConfiguration(data: unknown): ValidationResult {
     }
   }
 
-  // Validate boolean fields
+  // Issue #483: Reject string booleans - must be actual boolean type
   if (options.open !== undefined && typeof options.open !== "boolean") {
     errors.push("open must be a boolean");
   }
   if (options.strict !== undefined && typeof options.strict !== "boolean") {
     errors.push("strict must be a boolean");
+  }
+
+  // Issue #481: Warn if strict flag is used with Coverage workflow
+  if (options.command === "coverage" && options.strict === true) {
+    warnings.push("strict flag is not applicable to Coverage workflow; it will be ignored in the generated command");
   }
 
   // Validate string fields
@@ -660,6 +665,17 @@ export function validateConfiguration(data: unknown): ValidationResult {
   }
   if (options.ramp && typeof options.ramp !== "string") {
     errors.push("ramp must be a string");
+  }
+
+  // Issue #480: Check for duplicate keys in optionalArgOrder if present
+  if (options.optionalArgOrder && Array.isArray(options.optionalArgOrder)) {
+    const seen = new Set<string>();
+    for (const key of options.optionalArgOrder) {
+      if (seen.has(String(key))) {
+        errors.push(`Duplicate key '${key}' in optionalArgOrder would create duplicate flags`);
+      }
+      seen.add(String(key));
+    }
   }
 
   // Warnings for missing optional fields
@@ -678,9 +694,12 @@ export function importConfigFromJson(jsonString: string): {
   options: CommandOptions | null;
   validation: ValidationResult;
 } {
+  // Issue #484: Strip UTF-8 BOM if present
+  const cleanedString = jsonString.charCodeAt(0) === 0xFEFF ? jsonString.slice(1) : jsonString;
+  
   let data: unknown;
   try {
-    data = JSON.parse(jsonString);
+    data = JSON.parse(cleanedString);
   } catch (e) {
     return {
       options: null,
