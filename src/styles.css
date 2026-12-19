@@ -2213,4 +2213,46 @@ main pre[tabindex="0"]:focus-visible {
   margin-bottom: var(--space-md);
   font-family: var(--font-mono);
 }
+
+.output--focused {
+  position: fixed;
+  inset: 1.5rem;
+  z-index: 60;
+  max-width: 960px;
+  margin: auto;
+  overflow: auto;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+}
+
+.output--high-contrast {
+  background: #000000;
+  color: #ffffff;
+  border: 2px solid #ffe600;
+}
+.output--high-contrast .token-comment { color: #b8f2e6; }
+.output--high-contrast .token-flag { color: #ffe600; font-weight: 700; }
+
+.output code {
+  display: block;
+  padding-bottom: 3rem;
+}
+.output .output-actions {
+  position: sticky;
+  bottom: 0;
+  background: inherit;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  z-index: 2;
+}
+
+main[data-guide-font="proportional"] p,
+main[data-guide-font="proportional"] .install-steps,
+main[data-guide-font="proportional"] .validation-hint {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.6;
+}
+main[data-guide-font="proportional"] code,
+main[data-guide-font="proportional"] pre {
+  font-family: var(--font-mono);
+}
  main

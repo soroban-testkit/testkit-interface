@@ -1041,6 +1041,22 @@ export default function App() {
   // Stable focus targets when the history panel or its controls unmount (#343).
   const historyToggleRef = useRef<HTMLButtonElement>(null);
   const copyButtonRef = useRef<HTMLButtonElement>(null);
+  const focusViewTriggerRef = useRef<HTMLButtonElement>(null);
+  const [focusedCommandView, setFocusedCommandView] = useState(false);
+  const [highContrastPalette, setHighContrastPalette] = useState(false);
+  const [proportionalGuideFont, setProportionalGuideFont] = useState(false);
+
+  useEffect(() => {
+    if (!focusedCommandView) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setFocusedCommandView(false);
+        requestAnimationFrame(() => focusViewTriggerRef.current?.focus());
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [focusedCommandView]);
 
   // #567 — the Clear button unmounts as soon as the filter is empty, which
   // would drop keyboard focus to <body>. Clear only the search text (unlike
@@ -1888,7 +1904,7 @@ export default function App() {
         : ".";
 
   return (
-    <main data-theme={theme}>
+    <main data-theme={theme} data-guide-font={proportionalGuideFont ? "proportional" : "default"}>
       <a className="skip-link" href="#top">
         Skip to main content
       </a>
@@ -2892,7 +2908,7 @@ export default function App() {
 
           <div
             ref={commandOutputPanelRef}
-            className="output"
+            className={`output${focusedCommandView ? " output--focused" : ""}${highContrastPalette ? " output--high-contrast" : ""}`}
             role="region"
             aria-label="Generated command output"
             aria-describedby="command-output-desc"
@@ -2931,6 +2947,31 @@ export default function App() {
                 aria-describedby={coveragePreflightIncomplete ? "coverage-preflight-validation" : undefined}
               >
                 Download
+              </button>
+              <button
+                ref={focusViewTriggerRef}
+                type="button"
+                className="button-focus-view"
+                aria-pressed={focusedCommandView}
+                onClick={() => setFocusedCommandView((prev) => !prev)}
+              >
+                {focusedCommandView ? "Exit focus view" : "Focus view"}
+              </button>
+              <button
+                type="button"
+                className="button-high-contrast"
+                aria-pressed={highContrastPalette}
+                onClick={() => setHighContrastPalette((prev) => !prev)}
+              >
+                High-contrast palette
+              </button>
+              <button
+                type="button"
+                className="button-guide-font"
+                aria-pressed={proportionalGuideFont}
+                onClick={() => setProportionalGuideFont((prev) => !prev)}
+              >
+                Readable guide font
               </button>
             </div>
           </div>
