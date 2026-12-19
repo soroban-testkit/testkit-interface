@@ -2231,4 +2231,17 @@ main pre[tabindex="0"]:focus-visible {
 }
 .output--high-contrast .token-comment { color: #b8f2e6; }
 .output--high-contrast .token-flag { color: #ffe600; font-weight: 700; }
+
+.output code {
+  display: block;
+  padding-bottom: 3rem;
+}
+.output .output-actions {
+  position: sticky;
+  bottom: 0;
+  background: inherit;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  z-index: 2;
+}
  main
