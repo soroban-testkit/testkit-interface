@@ -67,4 +67,28 @@ describe("Copy as Script bash syntax (#262)", () => {
       expect(result.status, result.stderr).toBe(0);
     });
   });
+
+  it("keeps #fixtures as a quoted positional argument in multiline coverage command (#503)", () => {
+    const script = formatCommandAsScript({ ...baseOptions, command: "coverage", path: "#fixtures" });
+    expect(script).toContain('PROJECT_PATH="#fixtures"');
+    expect(findBashSyntaxErrors(script)).toEqual([]);
+  });
+
+  it("handles apostrophes in generated script assignments (#500)", () => {
+    const script = formatCommandAsScript({ ...baseOptions, command: "coverage", path: "Ada's tests" });
+    expect(script).toContain("Ada");
+    expect(findBashSyntaxErrors(script)).toEqual([]);
+  });
+
+  it("preserves literal tilde prefixes in audit paths (#498)", () => {
+    const script = formatCommandAsScript({ ...baseOptions, command: "audit", path: "~/sample" });
+    expect(script).toContain('"~/sample"');
+    expect(findBashSyntaxErrors(script)).toEqual([]);
+  });
+
+  it("keeps literal glob characters in coverage paths (#497)", () => {
+    const script = formatCommandAsScript({ ...baseOptions, command: "coverage", path: "[reports]*" });
+    expect(script).toContain('PROJECT_PATH="[reports]*"');
+    expect(findBashSyntaxErrors(script)).toEqual([]);
+  });
 });
