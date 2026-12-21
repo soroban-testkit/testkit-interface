@@ -1433,6 +1433,11 @@ export function lookupCoverageTroubleshooting(symptom: string): CoverageTroubles
   );
 }
 
+/** Generates a GitHub Actions YAML run step for the audit command (#470). */
+export function buildAuditCiStep(path: string, strict = false): string {
+  const dir = path.trim().replace(/(?<=.)\/+$/, "") || "./src";
+  const command = ["soroban-testkit audit", quoteShellArg(dir.startsWith("-") ? `./${dir}` : dir), ...(strict ? ["--strict"] : [])].join(" ");
+  return `- name: Audit contract${strict ? " (strict)" : ""}\n  run: ${JSON.stringify(command)}`;
 // Issue #457: one Limits command per unique function name. Pure; never executes.
 export function parseFunctionNames(input: string | readonly string[]): string[] {
   const raw = typeof input === "string" ? input.split(/[\s,]+/) : input;
